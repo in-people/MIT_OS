@@ -459,3 +459,21 @@ vmprint(pagetable_t pagetable, uint dep){
     }
   } 
 }
+
+int vm_pgaccess(pagetable_t u_pt, uint64 va){
+
+   if(va >= MAXVA)
+     return 0;
+
+  // 对于一个给定的页表和虚拟地址，walk() 函数会返回对应这个虚拟地址的叶子 PTE。
+   pte_t* pte = walk(u_pt, va, 0);
+   if (pte == 0)
+     return 0;
+   
+   // 被访问过（PTE_A 位为 1） 且 有效（PTE_V 位为 1）
+   if((*pte & PTE_A) && (*pte & PTE_V)){
+    *pte ^= PTE_A;  // 清除 PTE_A 标志  ～x
+     return 1;  // mask 的第 i 位打上标记（置为 1）。
+   }else
+     return 0;
+}

@@ -81,6 +81,32 @@ int
 sys_pgaccess(void)
 {
   // lab pgtbl: your code here.
+  // todo
+  pagetable_t u_pt = myproc()->pagetable;
+  uint64 fir_addr, mask_addr;
+  int len; 
+
+  if(argaddr(0, &fir_addr) < 0)
+    return -1;
+  if(argint(1, &len) < 0)
+    return -1;
+  if(argaddr(2, &mask_addr) < 0)
+    return -1;
+
+  if(len > 32){
+    return -1;
+  }
+
+  int mask = 0;
+  for (int i = 0; i < len; i++){
+    int va = fir_addr + i * PGSIZE;
+    int abit = vm_pgaccess(u_pt, va);
+    mask |= (abit << i);
+  }
+
+  if(copyout(u_pt, mask_addr, (char*)&mask, sizeof(int)) < 0)
+    return -1;
+  
   return 0;
 }
 #endif
