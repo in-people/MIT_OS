@@ -69,8 +69,10 @@
 //   USYSCALL (shared with kernel)
 //   TRAPFRAME (p->trapframe, used by the trampoline)
 //   TRAMPOLINE (the same page as in the kernel)
+// TRAPFRAME的起始地址
 #define TRAPFRAME (TRAMPOLINE - PGSIZE)
 #ifdef LAB_PGTBL
+// 虚拟页的起始地址
 #define USYSCALL (TRAPFRAME - PGSIZE)
 
 struct usyscall {

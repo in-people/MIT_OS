@@ -134,15 +134,22 @@ kvmmap(pagetable_t kpgtbl, uint64 va, uint64 pa, uint64 sz, int perm)
 // physical addresses starting at pa. va and size might not
 // be page-aligned. Returns 0 on success, -1 if walk() couldn't
 // allocate a needed page-table page.
+// 用于建立虚拟地址到物理地址映射的核心函数 mappages。它的作用是在给定的页表 pagetable 中，
+// 为一段虚拟地址范围 [va, va + size) 建立对应的页表项（PTEs），
+// 使其映射到从物理地址 pa 开始的连续物理内存，并设置访问权限 perm。
 int
 mappages(pagetable_t pagetable, uint64 va, uint64 size, uint64 pa, int perm)
 {
+  // pagetable 是根页表，va 和 pa 分别是虚拟地址起始位置和物理地址起始位置
+  // perm是标志位
   uint64 a, last;
   pte_t *pte;
 
   if(size == 0)
     panic("mappages: size");
   
+  // PGROUNDDOWN实际上是把一个数字的后12位全部设置为0
+  // 所有a表示新映射的起始地址，last为最后一个要映射的页帧
   a = PGROUNDDOWN(va);
   last = PGROUNDDOWN(va + size - 1);
   for(;;){
@@ -153,6 +160,7 @@ mappages(pagetable_t pagetable, uint64 va, uint64 size, uint64 pa, int perm)
     *pte = PA2PTE(pa) | perm | PTE_V;
     if(a == last)
       break;
+    // 每次新分配一页
     a += PGSIZE;
     pa += PGSIZE;
   }
@@ -274,7 +282,7 @@ freewalk(pagetable_t pagetable)
       uint64 child = PTE2PA(pte);
       freewalk((pagetable_t)child);
       pagetable[i] = 0;
-    } else if(pte & PTE_V){
+    } else if(pte & PTE_V){  // 重点：PTE_V 为 1，说明映射没取消，会 panic
       panic("freewalk: leaf");
     }
   }
