@@ -18,6 +18,8 @@ struct run {
   struct run *next;
 };
 
+// 推断kmem是一个链表，链表中的每一个元素都是一个run结构体
+// 指向一个可用的内存页（4096字节 = 4KB）
 struct {
   struct spinlock lock;
   struct run *freelist;
@@ -79,4 +81,21 @@ kalloc(void)
   if(r)
     memset((char*)r, 5, PGSIZE); // fill with junk
   return (void*)r;
+}
+
+// 参考kalloc中 kmem.freelist = r->next; 代码
+uint64
+freemem(void)
+{
+  // 返回内存空间，用字节作为单位
+  uint64 counter = 0;
+  struct run *r;
+  acquire(&kmem.lock); // 获取锁
+  r = kmem.freelist;
+  while(r){ // 遍历空闲页链表
+    ++counter;
+    r = r->next;
+  }
+  release(&kmem.lock);
+  return counter * PGSIZE;
 }

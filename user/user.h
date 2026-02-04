@@ -23,6 +23,9 @@ int getpid(void);
 char* sbrk(int);
 int sleep(int);
 int uptime(void);
+int trace(int); // 用户态，添加一个系统调用声明，有一个int参数是mask
+struct sysinfo; // 这里要声明一下 sysinfo 结构，供用户态使用。
+int sysinfo(struct sysinfo *);
 
 // ulib.c
 int stat(const char*, struct stat*);
