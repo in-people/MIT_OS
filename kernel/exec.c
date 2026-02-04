@@ -8,6 +8,8 @@
 #include "elf.h"
 
 static int loadseg(pde_t *pgdir, uint64 addr, struct inode *ip, uint offset, uint sz);
+// 声明vmprint()函数
+void vmprint(pagetable_t pagetable, uint dep);  
 
 int
 exec(char *path, char **argv)
@@ -115,7 +117,9 @@ exec(char *path, char **argv)
   p->trapframe->epc = elf.entry;  // initial program counter = main
   p->trapframe->sp = sp; // initial stack pointer
   proc_freepagetable(oldpagetable, oldsz);
-
+  // 如果是init进程，则打印出虚拟内存的映射情况
+  if(p->pid == 1)
+    vmprint(p->pagetable, 0);
   return argc; // this ends up in a0, the first argument to main(argc, argv)
 
  bad:

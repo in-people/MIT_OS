@@ -440,3 +440,22 @@ copyinstr(pagetable_t pagetable, char *dst, uint64 srcva, uint64 max)
     return -1;
   }
 }
+
+
+void 
+vmprint(pagetable_t pagetable, uint dep){
+  if(dep == 0)
+    printf("page table %p\n", pagetable);
+  for(int i = 0; i < 512; i++){
+    pte_t pte = pagetable[i];
+    if(pte & PTE_V){
+      for(int j = 0; j < dep; j++)
+        printf(".. ");
+      uint64 child = PTE2PA(pte);
+      printf("..%d: pte %p pa %p\n", i, pte, child);
+      if(dep < 2)
+        // 如果层数等于 2 就不需要继续递归了，因为这是叶子节点
+        vmprint((pagetable_t) child, dep + 1);
+    }
+  } 
+}
