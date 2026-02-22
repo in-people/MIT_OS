@@ -122,6 +122,7 @@ panic(char *s)
   printf(s);
   printf("\n");
   panicked = 1; // freeze uart output from other CPUs
+  backtrace();  // panic时打印调用栈
   for(;;)
     ;
 }
@@ -131,4 +132,13 @@ printfinit(void)
 {
   initlock(&pr.lock, "pr");
   pr.locking = 1;
+}
+
+void backtrace(){
+  uint64 fp = r_fp();  // 获取当前的帧指针
+  while(fp != PGROUNDUP(fp)){ // 如果已经到达栈底
+    uint64 ra = *(uint64*)(fp - 8); // return address
+    printf("%p\n", ra);
+    fp = *(uint64*)(fp - 16);   // 前一个帧指针 previous fp
+  }
 }
