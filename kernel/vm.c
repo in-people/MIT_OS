@@ -306,16 +306,17 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
   char *mem;
 
   for(i = 0; i < sz; i += PGSIZE){
-    if((pte = walk(old, i, 0)) == 0)
+    if((pte = walk(old, i, 0)) == 0)  // 从父进程页表中获取页表项
       panic("uvmcopy: pte should exist");
     if((*pte & PTE_V) == 0)
       panic("uvmcopy: page not present");
-    pa = PTE2PA(*pte);
-    flags = PTE_FLAGS(*pte);
+    pa = PTE2PA(*pte); // 获取物理地址
+    flags = PTE_FLAGS(*pte); // 获取标志
     if((mem = kalloc()) == 0)
       goto err;
-    memmove(mem, (char*)pa, PGSIZE);
-    if(mappages(new, i, PGSIZE, (uint64)mem, flags) != 0){
+    memmove(mem, (char*)pa, PGSIZE); // 复制页面数据
+    // 页表、虚拟地址、大小、物理地址、标志位
+    if(mappages(new, i, PGSIZE, (uint64)mem, flags) != 0){  // 映射到子进程页表
       kfree(mem);
       goto err;
     }
@@ -343,20 +344,32 @@ uvmclear(pagetable_t pagetable, uint64 va)
 // Copy from kernel to user.
 // Copy len bytes from src to virtual address dstva in a given page table.
 // Return 0 on success, -1 on error.
+// 从内核空间复制数据到用户空间
+// 用户进程的页表、用户目标虚拟地址、源数据、数据长度
+
+// 当前页剩余空间 = 页大小 - 页内偏移
+//                = 4096 - (dstva - va0)
+
+// 如果剩余空间 > 待复制长度:
+//   本次复制长度 = 待复制长度
+// 否则:
+//   本次复制长度 = 剩余空间 (需要跨页)
+
+
 int
 copyout(pagetable_t pagetable, uint64 dstva, char *src, uint64 len)
 {
   uint64 n, va0, pa0;
 
   while(len > 0){
-    va0 = PGROUNDDOWN(dstva);
-    pa0 = walkaddr(pagetable, va0);
+    va0 = PGROUNDDOWN(dstva);  // 将 dstva 对齐到页边界
+    pa0 = walkaddr(pagetable, va0); // 获取物理地址
     if(pa0 == 0)
       return -1;
-    n = PGSIZE - (dstva - va0);
+    n = PGSIZE - (dstva - va0); // 计算当前剩余空间
     if(n > len)
       n = len;
-    memmove((void *)(pa0 + (dstva - va0)), src, n);
+    memmove((void *)(pa0 + (dstva - va0)), src, n); // 复制数据 pa0 + (dstva - va0) 目标物理地址
 
     len -= n;
     src += n;

@@ -31,24 +31,25 @@ trapinithart(void)
 
 //
 // handle an interrupt, exception, or system call from user space.
-// called from trampoline.S
+// called from trampoline.S 调用位置trampoline.S 汇编
 //
+// 用户空间陷阱的核心函数。当用户进程触发系统调用、中断或异常时进入内核执行。
 void
 usertrap(void)
 {
   int which_dev = 0;
 
-  if((r_sstatus() & SSTATUS_SPP) != 0)
+  if((r_sstatus() & SSTATUS_SPP) != 0) // 检查是否从用户态进入内核态
     panic("usertrap: not from user mode");
 
   // send interrupts and exceptions to kerneltrap(),
   // since we're now in the kernel.
-  w_stvec((uint64)kernelvec);
+  w_stvec((uint64)kernelvec); // 切换中断向量表。写入stvec寄存器。
 
   struct proc *p = myproc();
   
   // save user program counter.
-  p->trapframe->epc = r_sepc();
+  p->trapframe->epc = r_sepc(); // 保存用户程序计数器
   
   if(r_scause() == 8){
     // system call
@@ -58,14 +59,14 @@ usertrap(void)
 
     // sepc points to the ecall instruction,
     // but we want to return to the next instruction.
-    p->trapframe->epc += 4;
+    p->trapframe->epc += 4; // 跳过ecall指令，返回后执行的下一条指令
 
     // an interrupt will change sstatus &c registers,
     // so don't enable until done with those registers.
-    intr_on();
+    intr_on(); // 启用中断
 
     syscall();
-  } else if((which_dev = devintr()) != 0){
+  } else if((which_dev = devintr()) != 0){ // 处理设备异常 	2 = 定时器中断，1 = 其他设备，0 = 无中断
     // ok
   } else {
     printf("usertrap(): unexpected scause %p pid=%d\n", r_scause(), p->pid);
@@ -77,10 +78,10 @@ usertrap(void)
     exit(-1);
 
   // give up the CPU if this is a timer interrupt.
-  if(which_dev == 2)
+  if(which_dev == 2) // 定时器中断，调用其他进程
     yield();
 
-  usertrapret();
+  usertrapret(); // 返回用户空间
 }
 
 //
