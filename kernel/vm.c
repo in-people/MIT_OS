@@ -303,23 +303,27 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
   pte_t *pte;
   uint64 pa, i;
   uint flags;
-  char *mem;
+  // char *mem;
 
   for(i = 0; i < sz; i += PGSIZE){
-    if((pte = walk(old, i, 0)) == 0)  // 从父进程页表中获取页表项
+    if((pte = walk(old, i, 0)) == 0)
       panic("uvmcopy: pte should exist");
     if((*pte & PTE_V) == 0)
       panic("uvmcopy: page not present");
-    pa = PTE2PA(*pte); // 获取物理地址
-    flags = PTE_FLAGS(*pte); // 获取标志
-    if((mem = kalloc()) == 0)
-      goto err;
-    memmove(mem, (char*)pa, PGSIZE); // 复制页面数据
-    // 页表、虚拟地址、大小、物理地址、标志位
-    if(mappages(new, i, PGSIZE, (uint64)mem, flags) != 0){  // 映射到子进程页表
-      kfree(mem);
+    pa = PTE2PA(*pte);
+
+    *pte &= (~PTE_W);
+    *pte |= PTE_C;
+    flags = PTE_FLAGS(*pte);
+    // if((mem = kalloc()) == 0)
+    //   goto err;
+    // memmove(mem, (char*)pa, PGSIZE);
+    if(mappages(new, i, PGSIZE, (uint64)pa, flags) != 0){
+      printf("uvmcopy failed\n");
+      // kfree(mem);
       goto err;
     }
+    refcnt_inc((void*)pa);
   }
   return 0;
 
@@ -327,6 +331,7 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
   uvmunmap(new, 0, i / PGSIZE, 1);
   return -1;
 }
+
 
 // mark a PTE invalid for user access.
 // used by exec for the user stack guard page.
@@ -363,6 +368,9 @@ copyout(pagetable_t pagetable, uint64 dstva, char *src, uint64 len)
 
   while(len > 0){
     va0 = PGROUNDDOWN(dstva);  // 将 dstva 对齐到页边界
+    if(uncopied_cow(pagetable, va0)){          // 注意这里是新加的
+      if(cowalloc(pagetable, va0) < 0) return -1;
+    }
     pa0 = walkaddr(pagetable, va0); // 获取物理地址
     if(pa0 == 0)
       return -1;
@@ -445,3 +453,46 @@ copyinstr(pagetable_t pagetable, char *dst, uint64 srcva, uint64 max)
     return -1;
   }
 }
+
+int uncopied_cow(pagetable_t pgtbl, uint64 va){
+  if(va >= MAXVA) 
+    return 0;
+  pte_t* pte = walk(pgtbl, va, 0);
+  if(pte == 0)             // 如果这个页不存在
+    return 0;
+  if((*pte & PTE_V) == 0)
+    return 0;
+  if((*pte & PTE_U) == 0)
+    return 0;
+  return ((*pte) & PTE_C); // 有 PTE_C 的代表还没复制过，并且是 cow 页
+}
+
+// 封装了一个 cowalloc 函数
+// 当前页是合法的 COW 页之后，就需要给这个 COW 页分配物理内存
+int cowalloc(pagetable_t pgtbl, uint64 va){
+  pte_t* pte = walk(pgtbl, va, 0);
+  uint64 perm = PTE_FLAGS(*pte);
+
+  if(pte == 0) return -1;
+  uint64 prev_sta = PTE2PA(*pte); // 这里的 prev_sta 就是这个页帧原来使用的父进程的页表
+                                  // 这里写 sta 是因为这个地址是和页帧对齐的（page-aligned）
+                                  // 所以写个 sta 表示一个页帧的开始
+  void *newpage = kalloc();     
+  if(!newpage){
+    return -1;
+  }
+  uint64 va_sta = PGROUNDDOWN(va); // 当前页帧
+
+  perm &= (~PTE_C); // 复制之后就不是合法的 COW 页了
+  perm |= PTE_W;    // 复制之后就可以写了
+
+  memmove(newpage, (void *)prev_sta, PGSIZE); // 把父进程页帧的数据复制一遍
+  uvmunmap(pgtbl, va_sta, 1, 1);      // 然后取消对父进程页帧的映射
+  
+  if(mappages(pgtbl, va_sta, PGSIZE, (uint64)newpage, perm) < 0){
+    kfree((void *)newpage);
+    return -1;
+  }
+  return 0;
+}
+

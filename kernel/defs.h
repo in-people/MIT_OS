@@ -63,6 +63,10 @@ void            ramdiskrw(struct buf*);
 void*           kalloc(void);
 void            kfree(void *);
 void            kinit(void);
+extern          int pg_refcnt[];
+extern          struct spinlock refcnt_lock;
+void            refcnt_inc(void *pa);
+void            refcnt_dec(void *pa);
 
 // log.c
 void            initlog(int, struct superblock*);
@@ -184,3 +188,10 @@ void            virtio_disk_intr(void);
 
 // number of elements in fixed-size array
 #define NELEM(x) (sizeof(x)/sizeof((x)[0]))
+
+// Macros for error handling
+#define try(condition, action) do { if(!(condition)) { action; } } while(0)
+
+// Functions for copy-on-write
+int             uncopied_cow(pagetable_t pgtbl, uint64 va);
+int             cowalloc(pagetable_t pgtbl, uint64 va);
